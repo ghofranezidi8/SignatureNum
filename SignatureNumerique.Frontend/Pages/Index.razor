@@ -1,0 +1,220 @@
+@page "/"
+@inject MemberApiService ApiService
+@inject IJSRuntime JS
+@inject ISnackbar Snackbar
+@inject NavigationManager NavManager
+
+<PageTitle>Membres — Signature Numérique</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-1">🖊️ Registre des Signatures</MudText>
+<MudText Typo="Typo.subtitle1" Class="mb-4" Color="Color.Secondary">
+    @_members.Count membre(s) enregistré(s)
+</MudText>
+
+<!-- Barre d'actions -->
+<MudPaper Class="pa-3 mb-4" Elevation="0" Style="background:var(--mud-palette-background-grey)">
+    <MudGrid>
+        <MudItem xs="12" sm="6">
+            <MudTextField @bind-Value="_searchText" Placeholder="Rechercher un membre..."
+                          Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                          Variant="Variant.Outlined" Margin="Margin.Dense"
+                          Immediate="true" DebounceInterval="300" />
+        </MudItem>
+        <MudItem xs="12" sm="6" Class="d-flex justify-end gap-2">
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.PictureAsPdf"
+                       OnClick="ExportAllPdf" Disabled="@_exporting">
+                @if (_exporting)
+                {
+                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                }
+                Exporter PDF
+            </MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.PersonAdd"
+                       Href="/add">
+                Ajouter
+            </MudButton>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+<!-- Tableau des membres -->
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-4" />
+}
+else if (!_members.Any())
+{
+    <MudAlert Severity="Severity.Info" Class="mt-4">
+        Aucun membre trouvé. <MudLink Href="/add">Ajoutez le premier membre.</MudLink>
+    </MudAlert>
+}
+else
+{
+    <MudTable Items="@FilteredMembers" Hover="true" Striped="true" Elevation="2"
+              Dense="false" Class="rounded-lg">
+        <HeaderContent>
+            <MudTh>Membre</MudTh>
+            <MudTh>Rôle / Organisation</MudTh>
+            <MudTh>Signature</MudTh>
+            <MudTh>Date</MudTh>
+            <MudTh>Actions</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>
+                <div class="d-flex align-center gap-2">
+                    <MudAvatar Color="Color.Primary" Size="Size.Medium">
+                        @context.FullName[0]
+                    </MudAvatar>
+                    <div>
+                        <MudText Typo="Typo.body1" Style="font-weight:600">@context.FullName</MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">@context.Email</MudText>
+                    </div>
+                </div>
+            </MudTd>
+            <MudTd>
+                <MudChip T="string" Label="true" Size="Size.Small" Color="Color.Info">@context.Role</MudChip>
+                <MudText Typo="Typo.caption">@context.Organization</MudText>
+            </MudTd>
+            <MudTd>
+                @if (!string.IsNullOrWhiteSpace(context.SignatureBase64))
+                {
+                    <img src="@context.SignatureBase64" alt="Signature"
+                         style="height:40px; max-width:120px; border:1px solid #e0e0e0; border-radius:4px; padding:2px;" />
+                }
+                else
+                {
+                    <MudChip T="string" Label="true" Color="Color.Warning" Size="Size.Small">Aucune</MudChip>
+                }
+            </MudTd>
+            <MudTd>
+                <MudText Typo="Typo.caption">@context.SignedAt.ToString("dd/MM/yyyy")</MudText>
+            </MudTd>
+            <MudTd>
+                <MudTooltip Text="Voir le certificat">
+                    <MudIconButton Icon="@Icons.Material.Filled.Visibility" Size="Size.Small"
+                                   Color="Color.Primary"
+                                   OnClick="@(() => NavManager.NavigateTo($"/member/{context.Id}"))" />
+                </MudTooltip>
+                <MudTooltip Text="Copier le lien">
+                    <MudIconButton Icon="@Icons.Material.Filled.Link" Size="Size.Small"
+                                   Color="Color.Secondary"
+                                   OnClick="@(() => CopyLink(context.Id!))" />
+                </MudTooltip>
+                <MudTooltip Text="Télécharger PDF">
+                    <MudIconButton Icon="@Icons.Material.Filled.PictureAsPdf" Size="Size.Small"
+                                   Color="Color.Success"
+                                   OnClick="@(() => ExportMemberPdf(context.Id!))" />
+                </MudTooltip>
+                <MudTooltip Text="Supprimer">
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small"
+                                   Color="Color.Error"
+                                   OnClick="@(() => DeleteMember(context.Id!))" />
+                </MudTooltip>
+            </MudTd>
+        </RowTemplate>
+    </MudTable>
+}
+
+@code {
+    private List<MemberDto> _members = new();
+    private bool _loading = true;
+    private bool _exporting = false;
+    private string _searchText = string.Empty;
+
+    private IEnumerable<MemberDto> FilteredMembers =>
+        string.IsNullOrWhiteSpace(_searchText)
+            ? _members
+            : _members.Where(m =>
+                m.FullName.Contains(_searchText, StringComparison.OrdinalIgnoreCase) ||
+                m.Email.Contains(_searchText, StringComparison.OrdinalIgnoreCase) ||
+                m.Role.Contains(_searchText, StringComparison.OrdinalIgnoreCase) ||
+                m.Organization.Contains(_searchText, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadMembers();
+    }
+
+    private async Task LoadMembers()
+    {
+        _loading = true;
+        try
+        {
+            _members = await ApiService.GetAllMembersAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Erreur de chargement : {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task ExportAllPdf()
+    {
+        _exporting = true;
+        try
+        {
+            var pdfBytes = await ApiService.ExportAllPdfAsync();
+            if (pdfBytes != null)
+            {
+                var base64 = Convert.ToBase64String(pdfBytes);
+                await JS.InvokeVoidAsync("signaturePad.downloadPdf", base64,
+                    $"signatures_{DateTime.Now:yyyyMMdd}.pdf");
+                Snackbar.Add("PDF exporté avec succès !", Severity.Success);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Erreur export : {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _exporting = false;
+        }
+    }
+
+    private async Task ExportMemberPdf(string id)
+    {
+        try
+        {
+            var pdfBytes = await ApiService.ExportMemberPdfAsync(id);
+            if (pdfBytes != null)
+            {
+                var base64 = Convert.ToBase64String(pdfBytes);
+                await JS.InvokeVoidAsync("signaturePad.downloadPdf", base64,
+                    $"certificat_{DateTime.Now:yyyyMMdd}.pdf");
+                Snackbar.Add("Certificat téléchargé !", Severity.Success);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Erreur : {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task CopyLink(string id)
+    {
+        var url = $"{NavManager.BaseUri}member/{id}";
+        await JS.InvokeVoidAsync("navigator.clipboard.writeText", url);
+        Snackbar.Add("Lien copié dans le presse-papiers !", Severity.Info);
+    }
+
+    private async Task DeleteMember(string id)
+    {
+        bool success = await ApiService.DeleteMemberAsync(id);
+        if (success)
+        {
+            Snackbar.Add("Membre supprimé.", Severity.Success);
+            await LoadMembers();
+        }
+        else
+        {
+            Snackbar.Add("Erreur lors de la suppression.", Severity.Error);
+        }
+    }
+}

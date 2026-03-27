@@ -1,0 +1,11 @@
+{
+  "Version": 1,
+  "Hash": "Lj++vE1350YtsKfeE17j6mmwBOJf0ZjsezmggSIllUA=",
+  "Source": "SignatureNumerique.API",
+  "BasePath": "_content/SignatureNumerique.API",
+  "Mode": "Default",
+  "ManifestType": "Build",
+  "ReferencedProjectsConfiguration": [],
+  "DiscoveryPatterns": [],
+  "Assets": []
+}

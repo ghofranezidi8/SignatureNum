@@ -1,0 +1,144 @@
+@page "/member/{Id}"
+@inject MemberApiService ApiService
+@inject IJSRuntime JS
+@inject ISnackbar Snackbar
+
+<PageTitle>Certificat de Signature</PageTitle>
+
+@if (_loading)
+{
+    <MudProgressCircular Indeterminate="true" Color="Color.Primary" Class="d-block mx-auto mt-8" />
+}
+else if (_member is null)
+{
+    <MudAlert Severity="Severity.Error" Class="mt-4">Membre introuvable.</MudAlert>
+}
+else
+{
+    <MudCard Elevation="4" Class="rounded-xl mx-auto" Style="max-width:680px;">
+        <MudCardHeader>
+            <CardHeaderAvatar>
+                <MudAvatar Color="Color.Primary" Size="Size.Large" Style="font-size:1.5rem;">
+                    @_member.FullName[0]
+                </MudAvatar>
+            </CardHeaderAvatar>
+            <CardHeaderContent>
+                <MudText Typo="Typo.h5" Style="font-weight:700">@_member.FullName</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">@_member.Email</MudText>
+            </CardHeaderContent>
+            <CardHeaderActions>
+                <MudChip T="string" Color="@(_member.IsActive ? Color.Success : Color.Error)" Label="true">
+                    @(_member.IsActive ? "Actif" : "Inactif")
+                </MudChip>
+            </CardHeaderActions>
+        </MudCardHeader>
+
+        <MudDivider />
+
+        <MudCardContent Class="pa-5">
+            <MudGrid>
+                <MudItem xs="6">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">RÔLE</MudText>
+                    <MudText Typo="Typo.body1">@_member.Role</MudText>
+                </MudItem>
+                <MudItem xs="6">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">ORGANISATION</MudText>
+                    <MudText Typo="Typo.body1">@_member.Organization</MudText>
+                </MudItem>
+                <MudItem xs="12">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">DATE DE SIGNATURE</MudText>
+                    <MudText Typo="Typo.body1">@_member.SignedAt.ToString("dd MMMM yyyy à HH:mm")</MudText>
+                </MudItem>
+
+                <!-- Signature -->
+                <MudItem xs="12">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-2">SIGNATURE NUMÉRIQUE</MudText>
+                    @if (!string.IsNullOrWhiteSpace(_member.SignatureBase64))
+                    {
+                        <MudPaper Elevation="0" Class="pa-3" Style="border:2px solid #e0e0e0; border-radius:8px; background:#fafafa;">
+                            <img src="@_member.SignatureBase64" alt="Signature numérique"
+                                 style="max-height:100px; max-width:100%;" />
+                        </MudPaper>
+                    }
+                    else
+                    {
+                        <MudAlert Severity="Severity.Warning">Aucune signature enregistrée.</MudAlert>
+                    }
+                </MudItem>
+
+                <!-- ID certificat -->
+                <MudItem xs="12">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">ID CERTIFICAT</MudText>
+                    <MudText Typo="Typo.caption" Style="font-family:monospace;">@_member.Id</MudText>
+                </MudItem>
+            </MudGrid>
+        </MudCardContent>
+
+        <MudDivider />
+
+        <MudCardActions Class="pa-4 justify-end gap-2">
+            <MudButton Variant="Variant.Outlined" Color="Color.Secondary"
+                       StartIcon="@Icons.Material.Filled.ArrowBack"
+                       Href="/">
+                Retour
+            </MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.PictureAsPdf"
+                       OnClick="DownloadPdf" Disabled="@_exporting">
+                @if (_exporting)
+                {
+                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                }
+                Télécharger PDF
+            </MudButton>
+        </MudCardActions>
+    </MudCard>
+}
+
+@code {
+    [Parameter] public string Id { get; set; } = string.Empty;
+
+    private MemberDto? _member;
+    private bool _loading = true;
+    private bool _exporting = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _member = await ApiService.GetMemberByIdAsync(Id);
+        }
+        catch
+        {
+            _member = null;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task DownloadPdf()
+    {
+        _exporting = true;
+        try
+        {
+            var pdfBytes = await ApiService.ExportMemberPdfAsync(Id);
+            if (pdfBytes != null)
+            {
+                var base64 = Convert.ToBase64String(pdfBytes);
+                await JS.InvokeVoidAsync("signaturePad.downloadPdf", base64,
+                    $"certificat_{_member?.FullName?.Replace(" ", "_")}.pdf");
+                Snackbar.Add("Certificat téléchargé !", Severity.Success);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Erreur : {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _exporting = false;
+        }
+    }
+}

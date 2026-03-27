@@ -1,0 +1,132 @@
+@page "/add"
+@inject MemberApiService ApiService
+@inject ISnackbar Snackbar
+@inject NavigationManager NavManager
+
+<PageTitle>Ajouter un Membre</PageTitle>
+
+<MudText Typo="Typo.h5" Class="mb-4">➕ Ajouter un Nouveau Membre</MudText>
+
+<MudCard Elevation="3" Class="rounded-xl">
+    <MudCardContent Class="pa-6">
+        <MudGrid>
+            <MudItem xs="12" sm="6">
+                <MudTextField @bind-Value="_member.FullName" Label="Nom Complet *"
+                              Variant="Variant.Outlined" Required="true"
+                              Error="@_errors.ContainsKey("FullName")"
+                              ErrorText="@(_errors.GetValueOrDefault("FullName"))"
+                              Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Person" />
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <MudTextField @bind-Value="_member.Email" Label="Email *"
+                              Variant="Variant.Outlined" InputType="InputType.Email"
+                              Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Email" />
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <MudTextField @bind-Value="_member.Role" Label="Rôle"
+                              Variant="Variant.Outlined"
+                              Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Work" />
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <MudTextField @bind-Value="_member.Organization" Label="Organisation"
+                              Variant="Variant.Outlined"
+                              Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Business" />
+            </MudItem>
+
+            <!-- Zone Signature -->
+            <MudItem xs="12">
+                <MudText Typo="Typo.subtitle2" Class="mb-2">
+                    🖊️ Signature Numérique
+                    @if (!string.IsNullOrWhiteSpace(_member.SignatureBase64))
+                    {
+                        <MudChip T="string" Label="true" Color="Color.Success" Size="Size.Small" Class="ml-2">Signée ✓</MudChip>
+                    }
+                </MudText>
+                <SignaturePad @ref="_sigPad" OnSignatureChanged="OnSignatureChanged" />
+                <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                           StartIcon="@Icons.Material.Filled.CheckCircle"
+                           OnClick="CaptureSignature" Class="mt-1">
+                    Valider la signature
+                </MudButton>
+            </MudItem>
+
+            <!-- Prévisualisation de la signature -->
+            @if (!string.IsNullOrWhiteSpace(_member.SignatureBase64))
+            {
+                <MudItem xs="12">
+                    <MudAlert Severity="Severity.Success" Icon="@Icons.Material.Filled.Done">
+                        Signature capturée avec succès.
+                    </MudAlert>
+                </MudItem>
+            }
+        </MudGrid>
+    </MudCardContent>
+
+    <MudCardActions Class="pa-4 justify-end gap-2">
+        <MudButton Variant="Variant.Outlined" Color="Color.Secondary" Href="/">
+            Annuler
+        </MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                   StartIcon="@Icons.Material.Filled.Save"
+                   OnClick="SaveMember" Disabled="@_saving">
+            @if (_saving)
+            {
+                <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+            }
+            Enregistrer
+        </MudButton>
+    </MudCardActions>
+</MudCard>
+
+@code {
+    private MemberDto _member = new();
+    private SignaturePad _sigPad = null!;
+    private bool _saving = false;
+    private Dictionary<string, string> _errors = new();
+
+    private void OnSignatureChanged(string sig) => _member.SignatureBase64 = sig;
+
+    private async Task CaptureSignature()
+    {
+        _member.SignatureBase64 = await _sigPad.GetSignatureAsync();
+        if (string.IsNullOrWhiteSpace(_member.SignatureBase64))
+            Snackbar.Add("Veuillez dessiner votre signature.", Severity.Warning);
+    }
+
+    private async Task SaveMember()
+    {
+        _errors.Clear();
+        if (string.IsNullOrWhiteSpace(_member.FullName))
+        {
+            _errors["FullName"] = "Le nom complet est requis.";
+            return;
+        }
+
+        // Capturer la signature si non encore capturée
+        if (string.IsNullOrWhiteSpace(_member.SignatureBase64))
+            _member.SignatureBase64 = await _sigPad.GetSignatureAsync();
+
+        _saving = true;
+        try
+        {
+            var created = await ApiService.CreateMemberAsync(_member);
+            if (created != null)
+            {
+                Snackbar.Add($"Membre '{created.FullName}' ajouté avec succès !", Severity.Success);
+                NavManager.NavigateTo("/");
+            }
+            else
+            {
+                Snackbar.Add("Erreur lors de l'ajout.", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Erreur : {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

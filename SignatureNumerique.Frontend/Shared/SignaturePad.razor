@@ -1,0 +1,48 @@
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<div class="signature-container">
+    <canvas id="@_canvasId" width="500" height="180"
+            style="border: 2px dashed #90caf9; border-radius: 8px; background: #f8f9ff; cursor: crosshair; width:100%;">
+    </canvas>
+    <div class="d-flex justify-end mt-1">
+        <MudButton Variant="Variant.Text" Size="Size.Small"
+                   StartIcon="@Icons.Material.Filled.Clear"
+                   Color="Color.Error" OnClick="ClearSignature">
+            Effacer
+        </MudButton>
+    </div>
+</div>
+
+@code {
+    [Parameter] public EventCallback<string> OnSignatureChanged { get; set; }
+
+    private string _canvasId = $"sigCanvas_{Guid.NewGuid():N}";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await JS.InvokeVoidAsync("signaturePad.init", _canvasId);
+        }
+    }
+
+    public async Task<string> GetSignatureAsync()
+    {
+        bool empty = await JS.InvokeAsync<bool>("signaturePad.isEmpty", _canvasId);
+        if (empty) return string.Empty;
+        return await JS.InvokeAsync<string>("signaturePad.getDataUrl", _canvasId);
+    }
+
+    private async Task ClearSignature()
+    {
+        await JS.InvokeVoidAsync("signaturePad.clear", _canvasId);
+        await OnSignatureChanged.InvokeAsync(string.Empty);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        // Cleanup si nécessaire
+        await Task.CompletedTask;
+    }
+}

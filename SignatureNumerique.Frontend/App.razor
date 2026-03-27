@@ -1,0 +1,15 @@
+﻿<Router AppAssembly="@typeof(App).Assembly">
+    <Found Context="routeData">
+        <RouteView RouteData="@routeData" DefaultLayout="@typeof(Layout.MainLayout)" />
+        <FocusOnNavigate RouteData="@routeData" Selector="h1" />
+    </Found>
+    <NotFound>
+        <PageTitle>Page introuvable</PageTitle>
+        <LayoutView Layout="@typeof(Layout.MainLayout)">
+            <MudAlert Severity="Severity.Warning">
+                Désolé, cette page n'existe pas.
+                <MudLink Href="/">Retour à l'accueil</MudLink>
+            </MudAlert>
+        </LayoutView>
+    </NotFound>
+</Router>
